@@ -1,0 +1,84 @@
+FROM centos:7
+# Establecer la zona horaria
+ENV TZ=UTC
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ >/etc/timezone
+
+ARG WWWGROUP
+ARG NODE_VERSION=20
+ARG MYSQL_CLIENT="mysql"
+ARG POSTGRES_VERSION=17
+
+RUN yum clean all
+RUN yum-config-manager --disable remi-php*
+# Instalar EPEL y Remi repository
+RUN yum -y install epel-release yum-utils
+RUN yum -y install http://rpms.remirepo.net/enterprise/remi-release-7.rpm
+
+# Habilitar el repositorio PHP 7.5
+RUN yum-config-manager --enable remi-php74
+
+# Instalar dependencias adicionales de Sail
+RUN yum -y install gnupg curl ca-certificates zip unzip git supervisor sqlite libcap-devel libpng-devel python2 bind-utils librsvg2 ffmpeg nano
+
+# Instalar PHP y extensiones
+RUN yum -y install php php-mysqlnd php-pdo php-gd php-mbstring php-zip php-xml php-imap php-curl php-simplexml \
+    php-pgsql php-sqlite3 php-bcmath php-soap php-intl php-readline php-ldap php-msgpack php-igbinary php-redis \
+    php-memcached php-pecl-xdebug
+
+# Instalar Composer
+RUN curl -sLS https://getcomposer.org/installer | php -- --install-dir=/usr/bin/ --filename=composer
+
+# Instalar Node.js y herramientas
+RUN curl -fsSL https://rpm.nodesource.com/setup_$NODE_VERSION.x | bash -
+RUN yum -y install nodejs
+RUN npm install -g npm pnpm bun yarn
+
+# Instalar Apache
+RUN yum -y install httpd mod_ssl wget 
+
+# Crear directorios para los logs de Apache y asignar permisos
+RUN mkdir -p /var/log/httpd && \
+    chmod -R 755 /var/log/httpd && \
+    chown -R apache:apache /var/log/httpd
+
+RUN pwd
+ENV APACHE_DOCUMENT_ROOT /var/www/html/
+
+# Configurar Apache
+RUN echo "ServerName localhost" >>/etc/httpd/conf/httpd.conf
+# Copy config files
+COPY /server/php.ini /usr/local/etc/php/php.ini
+COPY /server/vhosts/virtualhost.conf /etc/httpd/conf.d/my_virtualhost.conf
+
+# Crear directorios SSL y generar certificados
+RUN mkdir -p /etc/ssl/private && \
+    mkdir -p /etc/ssl/certs && \
+    chmod -R 755 /etc/ssl/
+
+# Generar certificados SSL
+RUN echo -e "Gercanada123\nGercanada123" | openssl genpkey -algorithm RSA -aes256 -out /etc/ssl/private/mycert.key
+RUN printf "Gercanada123\nMX\nJalisco\nGuadalajara\nGercanada\n\n\n\nheriberto.h@gercanada.com\n\n\n" | \
+    openssl req -new -key /etc/ssl/private/mycert.key -out /etc/ssl/private/mycert.csr
+RUN echo -e "Gercanada123" | openssl x509 -req -days 365 -in /etc/ssl/private/mycert.csr -signkey /etc/ssl/private/mycert.key -out /etc/ssl/certs/mycert.crt
+
+# Copiar certificados
+COPY server/ssl/certs /etc/ssl/certs/
+COPY server/ssl/private /etc/ssl/private/
+
+# Habilitar módulos Apache
+RUN sed -i '/LoadModule rewrite_module/s/^#//g' /etc/httpd/conf.modules.d/00-base.conf && \
+    sed -i '/LoadModule ssl_module/s/^#//g' /etc/httpd/conf.modules.d/00-ssl.conf
+
+# Crear usuario sail
+RUN groupadd --force -g $WWWGROUP sail
+RUN useradd -ms /bin/bash --no-user-group -g $WWWGROUP -u 1337 sail
+
+# Configurar el directorio de trabajo
+WORKDIR /var/www/html
+RUN chmod -R a+rw .
+
+# Exponer puerto 80
+EXPOSE 80
+
+# Iniciar Apache
+CMD ["/usr/sbin/httpd", "-D", "FOREGROUND"]

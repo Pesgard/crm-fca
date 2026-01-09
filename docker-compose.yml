@@ -1,0 +1,69 @@
+services:
+  vtiger-crm:
+    restart: always
+    build:
+      dockerfile: Dockerfile
+      # args:
+      #   WWWGROUP: ${WWWGROUP:-1000}
+    ports:
+      - "91:80"
+      - "8444:443"
+    volumes:
+      #* Mount the app
+      - "./vtigercrm:/var/www/html/"
+      - "./server/.htaccess:/var/www/html/.htaccess"
+      #* mount config files
+      - "./server/vhosts/virtualhost.conf:/etc/httpd/conf.d/cloud.local.conf"
+      - "./server/vhosts/virtualhost.ssl.conf:/etc/httpd/conf.d/cloud.local.ssl.conf"
+      - "./server/php.ini:/usr/local/etc/php/php.ini"
+      # - "./server/vhosts/httpd/conf.d/ssl.conf:/etc/httpd/conf.d/ssl.conf"
+      #* Mount ssl certs
+      - "./server/ssl/certs:/etc/pki/tls/certs"
+      - "./server/ssl/private:/etc/pki/tls/private"
+      #* Mount logs paths
+      - "./server/logs/httpd:/var/log/httpd"
+      # - ./server/php-fpm.conf:/etc/php-fpm.d/www.conf
+    # user: "${UID:-1000}:${GID:-1000}"
+    networks:
+      - vt75
+    depends_on:
+      - mysql-vt5 # Use this name as database host
+
+  mysql-vt5:
+    image: "mariadb:10.4"
+    ports:
+      - "3302:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "Gercanada123"
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: "vtiger75"
+      MYSQL_USER: "vtiger-admin"
+      MYSQL_PASSWORD: "Gercanada123"
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    volumes:
+      - './server/mysql-db:/var/lib/mysql'
+      # - "./server/init.sql:/docker-entrypoint-initdb.d/init.sql"
+      - "./server/my.cnf:/etc/mysql/my.cnf"
+      - "./server/logs/mysql:/var/log/mysql"
+    networks:
+      - default
+      - vt75
+volumes:
+  vt75-mysql:
+    driver: local
+
+networks:
+  vt75:
+    driver: bridge
+
+x-casaos:
+  scheme: https
+  port_map: 8447
+  author: self
+  category: self
+  icon: https://icon2.cleanpng.com/20181125/cf/kisspng-vtiger-crm-logo-business-brand-customer-relationsh-customer-relationship-management-system-web-devz-5bfb3ea47bf809.4195674915431922285078.jpg
+  title:
+    custom: Vtiger 7.5 Clear
+
+
+# Use vscode forward ports

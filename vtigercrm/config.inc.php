@@ -1,0 +1,1 @@
+/var/www/html/tenant_config/demo_config.inc.php

@@ -1,0 +1,5 @@
+
+server/logs/*
+server/ssl/*
+server/mysql-db
+*vendor
